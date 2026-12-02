@@ -34,9 +34,11 @@ export async function ensureAccount(token: string, signal: AbortSignal): Promise
   return response.json()
 }
 
-/** A device that signed in before holds the API's own cookie: this resolves at once, with no sign-in SDK. */
+/** A device that signed in before holds the API's own cookie: this resolves at once, with no sign-in SDK.
+ *  A device that never minted one (no saved identity) skips the round trip and goes straight to sign-in. */
 export async function deviceAccount(): Promise<Account | null> {
   try {
+    if (localStorage.getItem(IDENTITY_KEY) === null) return null
     const response = await fetch(apiUrl('/api/device/me'), { cache: 'no-store', credentials: 'include' })
     return response.ok ? await response.json() : null
   } catch { return null }
