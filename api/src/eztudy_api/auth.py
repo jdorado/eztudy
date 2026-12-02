@@ -8,8 +8,7 @@ from fastapi import Cookie, Header, HTTPException
 
 from .database import device_subject
 
-# Host-only (__Host-): set by this API alone, never by a sibling subdomain.
-COOKIE = "__Host-eztudy_device"
+COOKIE = "__Secure-eztudy_device"
 
 APP_ID = os.environ.get("PRIVY_APP_ID", "").strip()
 if not re.fullmatch(r"[a-zA-Z0-9_-]+", APP_ID):

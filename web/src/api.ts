@@ -1,4 +1,4 @@
-import { apiUrl } from './config'
+import { apiUrl, deviceUrl } from './config'
 import type { Identity, Session } from './session'
 
 export interface Account {
@@ -39,7 +39,7 @@ export async function ensureAccount(token: string, signal: AbortSignal): Promise
 export async function deviceAccount(): Promise<Account | null> {
   try {
     if (localStorage.getItem(IDENTITY_KEY) === null) return null
-    const response = await fetch(apiUrl('/api/device/me'), { cache: 'no-store', credentials: 'include' })
+    const response = await fetch(deviceUrl('/api/device/me'), { cache: 'no-store', credentials: 'include' })
     return response.ok ? await response.json() : null
   } catch { return null }
 }
@@ -47,7 +47,7 @@ export async function deviceAccount(): Promise<Account | null> {
 /** After a Privy sign-in, ask the API for this device's own 90-day session (best effort: Privy still works without it). */
 export async function mintDeviceSession(token: string, identity: Identity): Promise<void> {
   try {
-    const response = await fetch(apiUrl('/api/device/session'), {
+    const response = await fetch(deviceUrl('/api/device/session'), {
       method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'include',
     })
     if (response.ok) localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity))
@@ -55,7 +55,7 @@ export async function mintDeviceSession(token: string, identity: Identity): Prom
 }
 
 export async function endDeviceSession(): Promise<void> {
-  try { await fetch(apiUrl('/api/device/session'), { method: 'DELETE', cache: 'no-store', credentials: 'include' }) } catch { /* expires on its own */ }
+  try { await fetch(deviceUrl('/api/device/session'), { method: 'DELETE', cache: 'no-store', credentials: 'include' }) } catch { /* expires on its own */ }
   try { localStorage.removeItem(IDENTITY_KEY) } catch { /* display only */ }
 }
 

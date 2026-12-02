@@ -60,6 +60,11 @@ class DeviceSessionTests(unittest.TestCase):
             self.assertIn(part, cookie)
         self.assertNotIn(token, self.sessions.docs)
         self.assertEqual(self.stored()["subject"], "did:privy:owner")
+        self.assertNotIn("domain", cookie)
+
+    def test_cookie_domain_follows_the_configured_site(self):
+        with patch.dict(os.environ, {"EZTUDY_COOKIE_DOMAIN": "eztudy.space"}):
+            self.assertIn("domain=eztudy.space", self.mint()[1])
 
     def test_cookie_resolves_to_the_same_subject_and_is_renewed(self):
         token, _ = self.mint()

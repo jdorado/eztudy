@@ -1,8 +1,10 @@
 """A device's own sign-in: one Privy sign-in mints a 90-day rolling cookie so a known device opens without the SDK.
+The web app reaches these three routes through its own origin (a rewrite), so the cookie is first-party.
 
 The cookie token is random and only its SHA-256 is stored; it resolves to the same verified subject the Privy
 token did (auth.authenticated_user), and the subject must still be on the allowlist. Expired or revoked sessions
 are refused. Cookie-authenticated writes must come from the app's own origin."""
+import os
 from typing import Annotated
 from urllib.parse import urlparse
 
@@ -16,9 +18,16 @@ router = APIRouter(prefix="/api/device")
 Device = Annotated[str | None, Cookie(alias=COOKIE)]
 
 
+def _domain() -> str | None:
+    """The site's registrable domain when the cookie is issued through the app origin (a rewrite to this API),
+    so the cookie is first-party there (Safari caps cookies set by a host on another IP at 7 days) yet still
+    reaches this API host on credentialed fetches. Unset: host-only."""
+    return os.environ.get("EZTUDY_COOKIE_DOMAIN", "").strip() or None
+
+
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(COOKIE, token, max_age=int(DEVICE_LIFETIME.total_seconds()), path="/",
-                        secure=True, httponly=True, samesite="lax")
+                        secure=True, httponly=True, samesite="lax", domain=_domain())
 
 
 @router.get("/me")
@@ -48,7 +57,7 @@ def mint(response: Response, subject: str = Depends(privy_user), device: Device 
 def end(response: Response, device: Device = None):
     response.headers["Cache-Control"] = "no-store"
     revoke_device_session(device)
-    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax", domain=_domain())
     return {"ok": True}
 
 
