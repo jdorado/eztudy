@@ -10,6 +10,7 @@ from .auth import authenticated_user
 from .database import account_for, client, database, initialize
 from .chat import router as chat_router
 from .content import router as content_router
+from .device import refuse_cross_site_cookie_writes, router as device_router
 
 
 @asynccontextmanager
@@ -41,12 +42,14 @@ if cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
 app.include_router(chat_router)
 app.include_router(content_router)
+app.include_router(device_router)
+refuse_cross_site_cookie_writes(app, cors_origins)
 
 
 class Account(BaseModel):

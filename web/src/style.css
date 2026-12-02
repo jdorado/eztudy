@@ -3,7 +3,10 @@
 /* Retained Eztudy sign-in composition, consolidated without legacy overrides. */
 :root { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #192544; background: #f7f8fc; font-synthesis: none; color-scheme: light; }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
+body { margin: 0; min-width: 320px; background: #fbfdff; }
+html, body { overscroll-behavior: none; }
+/* iPhone home-screen app: the translucent status bar draws white text over the page, so its strip is the app's ink colour. */
+body::before { position: fixed; z-index: 10; top: 0; right: 0; left: 0; height: env(safe-area-inset-top); background: #071a35; pointer-events: none; content: ''; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible { outline: 3px solid #9dcf3d; outline-offset: 4px; }
 .auth-gate { display: grid; min-height: 100dvh; place-items: center; }

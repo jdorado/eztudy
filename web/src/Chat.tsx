@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { Icon } from './Icon'
 import { MarkdownContent } from './MarkdownContent'
-import { usePrivy } from '@privy-io/react-auth'
-import { apiUrl } from './config'
+import { apiFetch } from './api'
+import { useSession } from './session'
 
 interface Turn {
   run_id: string
@@ -50,7 +50,7 @@ function UserMessage({ message }: { message: LocalMessage }) {
 }
 
 export function Chat({ programId, itemId }: { programId: string | null; itemId: string | null }) {
-  const { getAccessToken } = usePrivy()
+  const session = useSession()
   const [turns, setTurns] = useState<Turn[]>([])
   const [sent, setSent] = useState<Record<string, LocalMessage>>({})
   const [pending, setPending] = useState<(LocalMessage & {started_at: number}) | null>(null)
@@ -64,11 +64,9 @@ export function Chat({ programId, itemId }: { programId: string | null; itemId: 
   const chatBody = useRef<HTMLDivElement>(null)
   const sentOnTouch = useRef(false)
   const request = useCallback(async (path: string, payload?: object) => {
-    const token = await getAccessToken()
-    if (!token) throw new Error('Please sign in again.')
-    const response = await fetch(apiUrl('/api/chat' + path) + (!payload && !path && programId ? '?program_id=' + encodeURIComponent(programId) : ''), {
-      method: payload ? 'POST' : 'GET', cache: 'no-store',
-      headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    const response = await apiFetch(session, '/api/chat' + path + (!payload && !path && programId ? '?program_id=' + encodeURIComponent(programId) : ''), {
+      method: payload ? 'POST' : 'GET',
+      headers: {'Content-Type': 'application/json'},
       ...(payload ? {body: JSON.stringify(payload)} : {}),
     })
     if (!response.ok) {
@@ -76,7 +74,7 @@ export function Chat({ programId, itemId }: { programId: string | null; itemId: 
       throw Object.assign(new Error(typeof result.detail === 'string' ? result.detail : 'Chat is unavailable. Please try again.'), {status: response.status})
     }
     return response.json()
-  }, [getAccessToken, programId])
+  }, [session, programId])
   const refresh = useCallback(async () => {
     const result = await request('')
     setTurns(result.turns)

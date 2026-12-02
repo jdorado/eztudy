@@ -1,31 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { usePrivy } from '@privy-io/react-auth'
 import { LearningSpace } from './LearningSpace'
 import type { EpubInput } from './EpubExport'
 import { Chat } from './Chat'
 import type { ContentView } from './content'
-import { apiUrl } from './config'
+import { apiFetch } from './api'
+import { useSession } from './session'
 
-export function PublishedSpace({identity, onSignOut}: {
-  identity: {name?: string; email?: string}; onSignOut: () => void
-}) {
-  const {getAccessToken} = usePrivy()
+export function PublishedSpace() {
+  const session = useSession()
   const [content, setContent] = useState<ContentView | null>(null)
   const [error, setError] = useState('')
   const [selecting, setSelecting] = useState(false)
   const busy = useRef(false)
   const reading = useRef<Promise<ContentView> | null>(null)
   const request = useCallback(async (programId?: string) => {
-    const token = await getAccessToken()
-    if (!token) throw new Error('Please sign in again.')
-    const response = await fetch(apiUrl('/api/content' + (programId ? '/selection' : '')), {
-      method: programId ? 'POST' : 'GET', cache:'no-store',
-      headers:{Authorization:`Bearer ${token}`, 'Content-Type':'application/json'},
+    const response = await apiFetch(session, '/api/content' + (programId ? '/selection' : ''), {
+      method: programId ? 'POST' : 'GET',
+      headers:{'Content-Type':'application/json'},
       ...(programId ? {body:JSON.stringify({program_id:programId})} : {})
     })
     if (!response.ok) throw new Error('Your learning space could not refresh. Please try again.')
     return response.json() as Promise<ContentView>
-  }, [getAccessToken])
+  }, [session])
   const refresh = useCallback(async () => {
     if (busy.current) { await reading.current?.catch(() => {}); return }
     busy.current = true
@@ -47,11 +43,9 @@ export function PublishedSpace({identity, onSignOut}: {
     await reading.current?.catch(() => {})
     busy.current = true
     try {
-      const token = await getAccessToken()
-      if (!token) throw new Error('Please sign in again.')
-      const response = await fetch(apiUrl(`/api/content/programs/${encodeURIComponent(programId)}/items/${encodeURIComponent(itemId)}/completion`), {
-        method: 'POST', cache: 'no-store',
-        headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+      const response = await apiFetch(session, `/api/content/programs/${encodeURIComponent(programId)}/items/${encodeURIComponent(itemId)}/completion`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({completed}),
       })
       if (!response.ok) throw new Error('Completion could not be saved. Please try again.')
@@ -60,14 +54,12 @@ export function PublishedSpace({identity, onSignOut}: {
     } finally { busy.current = false }
   }
   async function exportEpub(input: EpubInput) {
-    const token = await getAccessToken()
-    if (!token) throw new Error('Please sign in again.')
     const path = (input.kind === 'item' || input.kind === 'attachment')
       ? `/api/content/programs/${encodeURIComponent(input.programId)}/items/${encodeURIComponent(input.itemId)}/private-epub${input.kind === 'item' ? '?notes=true' : ''}`
       : '/api/content/private-epub'
-    const response = await fetch(apiUrl(path), {
-      method: (input.kind === 'item' || input.kind === 'attachment') ? 'GET' : 'POST', cache: 'no-store',
-      headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    const response = await apiFetch(session, path, {
+      method: (input.kind === 'item' || input.kind === 'attachment') ? 'GET' : 'POST',
+      headers: {'Content-Type': 'application/json'},
       ...((input.kind === 'item' || input.kind === 'attachment') ? {} : {body: JSON.stringify(input)}),
     })
     if (!response.ok) {
@@ -77,6 +69,6 @@ export function PublishedSpace({identity, onSignOut}: {
     return response.blob()
   }
   if (!content || selecting) return <main className="timeline-empty"><p className="status" role="status">{error || (selecting ? 'Opening Program…' : 'Opening your learning space…')}</p>{error && <button onClick={() => void refresh()}>Try again</button>}</main>
-  return <LearningSpace notice={error} content={content} identity={identity} onSignOut={onSignOut} onSelectProgram={id => void select(id)} onSetCompletion={setCompletion} onExportEpub={exportEpub}
+  return <LearningSpace notice={error} content={content} identity={session.identity} onSignOut={session.signOut} onSelectProgram={id => void select(id)} onSetCompletion={setCompletion} onExportEpub={exportEpub}
     coach={itemId => <Chat key={content.selected_program_id ?? 'general'} programId={content.selected_program_id} itemId={itemId} />} />
 }
