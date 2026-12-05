@@ -14,6 +14,9 @@ class AccountAdmissionTests(unittest.TestCase):
         self.patcher = patch.object(database, "accounts", self.store)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
+        sessions = patch.object(database, "device_sessions", MagicMock())
+        sessions.start()
+        self.addCleanup(sessions.stop)
 
     def test_existing_account_is_available_when_allowlisted(self):
         self.store.find_one.return_value = {"id": "account", "tenant_id": "tenant"}
