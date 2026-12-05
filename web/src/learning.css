@@ -63,6 +63,7 @@
 .reader-actions button.reader-format-action { font-size:10px; font-weight:800; letter-spacing:-.02em; }
 .reader-actions button.reader-epub-button { color:#1d4ed8; background:#e7edff; }
 .reader-actions button[aria-pressed='true'] { color:#fff; background:#1d4ed8; }
+.reader-actions button.reader-delete-button { color:#aa2838; background:#fdecee; }
 .reader-actions button:disabled { opacity:.5; }
 .reader-error { margin:4px 0 0; color:#aa2838; font-size:12px; }
 .item-tags { display:flex; flex-wrap:wrap; gap:7px; margin:14px 0 0; padding:0; list-style:none; }

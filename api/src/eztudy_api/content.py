@@ -283,6 +283,29 @@ def set_completion(program_id: str, item_id: str, completion: Completion, respon
     return {'item_id': item_id, 'completed': completion.completed}
 
 
+@router.delete('/programs/{program_id}/items/{item_id}')
+def delete_item(program_id: str, item_id: str, response: Response, subject: str = Depends(authenticated_user)):
+    """Remove one Item from the learner's published Program as a new published revision."""
+    response.headers['Cache-Control'] = 'no-store'
+    account = account_for(subject)
+    key = account['tenant_id'] + ':' + program_id
+    existing = programs.find_one({'_id': key})
+    if not existing or not any(item['id'] == item_id for item in existing['program']['items']):
+        raise HTTPException(404, 'Item not found.')
+    program = {**existing['program'], 'items': [item for item in existing['program']['items'] if item['id'] != item_id]}
+    digest = revision(program)
+    receipt = {'id': hashlib.sha256((key + ':' + digest).encode()).hexdigest(), 'program_id': program_id,
+               'revision': digest, 'published_at': datetime.now(timezone.utc).isoformat()}
+    result = programs.update_one(
+        {'_id': key, 'revision': existing['revision'], 'generation': existing.get('generation')},
+        {'$set': {'program': program, 'revision': digest, 'receipt': receipt},
+         '$inc': {'generation': 1}, '$push': {'versions': {'program': program, 'receipt': receipt}}})
+    if result.modified_count != 1:
+        raise HTTPException(409, 'Program changed concurrently; nothing was deleted.')
+    item_progress.delete_many({'tenant_id': account['tenant_id'], 'program_id': program_id, 'item_id': item_id})
+    return view(account_for(subject))
+
+
 @router.get('/programs/{program_id}/items/{item_id}/private-epub')
 def reader_epub(program_id: str, item_id: str, subject: str = Depends(authenticated_user), notes: bool = False):
     """Export the tenant's canonical Item, or its declared reader source."""

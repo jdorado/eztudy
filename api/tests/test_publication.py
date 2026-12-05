@@ -113,6 +113,22 @@ class PublicationTests(unittest.TestCase):
             candidate['items'][0]['content']['markdown'] = body
             with self.assertRaises(ValueError): validate(candidate)
 
+    def test_delete_item_publishes_new_revision_without_it(self):
+        account = {'id':'account', 'tenant_id':'tenant'}
+        progress = MagicMock()
+        item_id = self.program['items'][0]['id']
+        self.store.find_one.return_value = {'program':self.program, 'revision':'old', 'generation':1}
+        self.store.update_one.return_value.modified_count = 1
+        self.store.find.return_value.sort.return_value = []
+        with patch.object(content, 'account_for', return_value=account), patch.object(content, 'item_progress', progress):
+            content.delete_item(self.program['id'], item_id, Response(), 'subject')
+            update = self.store.update_one.call_args.args[1]
+            self.assertNotIn(item_id, [item['id'] for item in update['$set']['program']['items']])
+            progress.delete_many.assert_called_once()
+            with self.assertRaises(HTTPException) as raised:
+                content.delete_item(self.program['id'], 'missing', Response(), 'subject')
+            self.assertEqual(raised.exception.status_code, 404)
+
     def test_completion_is_scoped_to_selected_published_item(self):
         account = {'id':'account', 'tenant_id':'tenant', 'selected_program_id':self.program['id']}
         progress = MagicMock()

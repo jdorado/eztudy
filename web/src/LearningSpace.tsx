@@ -8,13 +8,14 @@ import './learning.css'
 
 /** Presentation built from the project-owned TimelineScreen and shared element shell.
  * No learner store, entity hierarchy or native execution behavior is imported. */
-export function LearningSpace({ content, coach, identity, onSignOut, onSelectProgram, onSetCompletion, onExportEpub, notice, preview = false }: {
+export function LearningSpace({ content, coach, identity, onSignOut, onSelectProgram, onSetCompletion, onDeleteItem, onExportEpub, notice, preview = false }: {
   content: ContentView
   coach: ReactNode | ((itemId: string | null) => ReactNode)
   identity: { name?: string; email?: string }
   onSignOut?: () => void
   onSelectProgram?: (id: string) => void
   onSetCompletion?: (programId: string, itemId: string, completed: boolean) => Promise<void>
+  onDeleteItem?: (programId: string, itemId: string) => Promise<void>
   onExportEpub?: (input: EpubInput) => Promise<Blob>
   preview?: boolean
   notice?: string
@@ -76,6 +77,15 @@ export function LearningSpace({ content, coach, identity, onSignOut, onSelectPro
       if (panel.current) panel.current.scrollTop = oldTop + panel.current.scrollHeight - oldHeight
     })
   }
+  const deleteItem = async () => {
+    if (!item || !program || !onDeleteItem || completionBusy) return
+    if (!window.confirm(`Delete “${item.title}”? This can’t be undone.`)) return
+    setCompletionBusy(true)
+    setCompletionError('')
+    try { await onDeleteItem(program.id, item.id); closeReader() }
+    catch { setCompletionError('Item could not be deleted. Please try again.') }
+    finally { setCompletionBusy(false) }
+  }
   const choose = (id: string) => { onSelectProgram?.(id); profile.current?.close(); setTab('timeline'); setItemId(null) }
   const toggleCompletion = async () => {
     if (!item || !program || !onSetCompletion || completionBusy) return
@@ -108,6 +118,7 @@ export function LearningSpace({ content, coach, identity, onSignOut, onSelectPro
             <div className="reader-toolbar"><button className="focus-back" onClick={closeReader}><Icon name="left" size={14} />Timeline</button>
               <div className="reader-actions">
                 {onSetCompletion && <button onClick={() => void toggleCompletion()} disabled={completionBusy} aria-label={isCompleted ? 'Mark as incomplete' : 'Mark as complete'} title={isCompleted ? 'Mark as incomplete' : 'Mark as complete'} aria-pressed={isCompleted}><Icon name="check" size={18} /></button>}
+                {onDeleteItem && <button className="reader-delete-button" onClick={() => void deleteItem()} disabled={completionBusy} aria-label="Delete item" title="Delete item"><Icon name="trash" size={18} /></button>}
                 <button onClick={() => setTab('coach')} aria-label="Ask Coach about Item" title="Ask Coach about Item"><Icon name="ask" size={18} /></button>
                 <button className="reader-format-action reader-epub-button" onClick={() => setExportOpen(true)} aria-label="Export item as EPUB" title="Export for Kindle">EPUB</button>
               </div>

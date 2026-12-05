@@ -53,6 +53,16 @@ export function PublishedSpace() {
       setError('')
     } finally { busy.current = false }
   }
+  async function deleteItem(programId: string, itemId: string) {
+    await reading.current?.catch(() => {})
+    busy.current = true
+    try {
+      const response = await apiFetch(session, `/api/content/programs/${encodeURIComponent(programId)}/items/${encodeURIComponent(itemId)}`, {method: 'DELETE'})
+      if (!response.ok) throw new Error('Item could not be deleted. Please try again.')
+      setContent(await request())
+      setError('')
+    } finally { busy.current = false }
+  }
   async function exportEpub(input: EpubInput) {
     const path = (input.kind === 'item' || input.kind === 'attachment')
       ? `/api/content/programs/${encodeURIComponent(input.programId)}/items/${encodeURIComponent(input.itemId)}/private-epub${input.kind === 'item' ? '?notes=true' : ''}`
@@ -69,6 +79,6 @@ export function PublishedSpace() {
     return response.blob()
   }
   if (!content || selecting) return <main className="timeline-empty"><p className="status" role="status">{error || (selecting ? 'Opening Program…' : 'Opening your learning space…')}</p>{error && <button onClick={() => void refresh()}>Try again</button>}</main>
-  return <LearningSpace notice={error} content={content} identity={session.identity} onSignOut={session.signOut} onSelectProgram={id => void select(id)} onSetCompletion={setCompletion} onExportEpub={exportEpub}
+  return <LearningSpace notice={error} content={content} identity={session.identity} onSignOut={session.signOut} onSelectProgram={id => void select(id)} onSetCompletion={setCompletion} onDeleteItem={deleteItem} onExportEpub={exportEpub}
     coach={itemId => <Chat key={content.selected_program_id ?? 'general'} programId={content.selected_program_id} itemId={itemId} />} />
 }
