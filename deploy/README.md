@@ -24,6 +24,18 @@ the prior route/image for rollback. See the [cutover runbook](CUTOVER.md).
 This Compose file does not provision Ez, mount its private state, or enable
 Coach. Use the optional integration below when a Coach connection is wanted.
 
+## Automatic API deploy
+
+Every green `ci` run on `main` triggers `.github/workflows/deploy-api.yml`, which
+runs `sudo /usr/local/sbin/ezstudy-api-deploy` on the production VM's `eztudy-vm`
+runner (also runnable by hand from the Actions tab). The script builds
+`ezstudy-api:<sha>` from `main` into `/srv/ezstudy-current/releases/<sha>`, starts
+it with the production env file and Coach overlay, checks `/api/health` (200) and
+unauthenticated `POST /api/account` (401), and restores the previous image if
+either fails. It keeps the newest four releases and reinstalls itself from the
+release. Server prerequisites: that script and the sudoers line
+`github-runner ALL=(root) NOPASSWD: /usr/local/sbin/ezstudy-api-deploy`.
+
 ## Standard Ez owner chat and plugins
 
 Use an Ez revision containing channel-independent owner registration and the

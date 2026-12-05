@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Deploys the EzStudy API from the public main branch on the production VM.
+# Installed as /usr/local/sbin/ezstudy-api-deploy and run via sudo by the
+# `eztudy-vm` GitHub runner (see .github/workflows/deploy-api.yml).
+set -Eeuo pipefail
+
+exec 9>/run/lock/ezstudy-api-deploy.lock
+if ! flock -n 9; then
+  echo "EzStudy API deployment is already running" >&2
+  exit 1
+fi
+
+readonly REPOSITORY=https://github.com/jdorado/eztudy.git
+readonly ROOT=/srv/ezstudy-current/releases
+readonly CONFIG=/etc/ezstudy-current
+readonly CONTAINER=ezstudy-current-api-1
+readonly PORT=18111
+readonly KEEP=4
+
+for file in "$CONFIG/api.env" "$CONFIG/coach.compose.yaml"; do
+  if [[ ! -f "$file" || -L "$file" ]]; then
+    echo "Required regular file is missing: $file" >&2
+    exit 1
+  fi
+done
+
+commit="$(git ls-remote "$REPOSITORY" refs/heads/main | cut -f1)"
+if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "Could not read main from $REPOSITORY" >&2
+  exit 1
+fi
+release="${commit:0:7}"
+dir="$ROOT/$release"
+
+if [[ ! -d "$dir" ]]; then
+  tmp="$(mktemp -d "$ROOT/.fetch.XXXXXX")"
+  trap 'rm -rf "$tmp"' EXIT
+  git clone --quiet --depth 1 --branch main "$REPOSITORY" "$tmp/src"
+  if [[ "$(git -C "$tmp/src" rev-parse HEAD)" != "$commit" ]]; then
+    echo "main moved while fetching; run the deployment again" >&2
+    exit 1
+  fi
+  rm -rf "$tmp/src/.git"
+  chmod 0755 "$tmp/src"
+  mv "$tmp/src" "$dir"
+fi
+
+previous_image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
+previous_release="${previous_image#ezstudy-api:}"
+
+compose() { # compose <release> <image> <args...>
+  local rel="$1" image="$2"
+  shift 2
+  COMPOSE_PROJECT_NAME=ezstudy-current API_IMAGE="$image" API_ENV_FILE="$CONFIG/api.env" API_PORT="$PORT" \
+    docker compose -f "$ROOT/$rel/deploy/compose.api.yaml" -f "$CONFIG/coach.compose.yaml" "$@"
+}
+
+healthy() {
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/health")" == 200 ]] &&
+    [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/account")" == 401 ]]
+}
+
+echo "Building EzStudy API release $release (was ${previous_release:-none})"
+if ! { compose "$release" "ezstudy-api:$release" up -d --build --wait --wait-timeout 150 && healthy; }; then
+  echo "Release $release is not healthy" >&2
+  if [[ -n "$previous_release" && "$previous_release" != "$release" && -d "$ROOT/$previous_release" ]]; then
+    echo "Restoring release $previous_release" >&2
+    compose "$previous_release" "$previous_image" up -d --no-build --force-recreate --wait --wait-timeout 150 || true
+  fi
+  exit 1
+fi
+
+# Keep the newest releases and their images, plus the one that was running.
+ls -1t "$ROOT" | grep -E '^[0-9a-f]{7}$' | tail -n +$((KEEP + 1)) | while read -r old; do
+  [[ "$old" == "$release" || "$old" == "$previous_release" ]] && continue
+  rm -rf "${ROOT:?}/$old"
+  docker image rm "ezstudy-api:$old" >/dev/null 2>&1 || true
+done
+
+install -o root -g root -m 0755 "$dir/deploy/ezstudy-api-deploy" /usr/local/sbin/ezstudy-api-deploy
+echo "EzStudy API release $release is healthy on 127.0.0.1:$PORT"

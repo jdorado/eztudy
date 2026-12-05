@@ -1,0 +1,26 @@
+name: deploy-api
+
+# Runs only on pushes to main, never on pull requests: the job executes on the
+# production VM's self-hosted runner.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ezstudy-api-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
+    steps:
+      - name: Deploy main
+        run: sudo /usr/local/sbin/ezstudy-api-deploy
