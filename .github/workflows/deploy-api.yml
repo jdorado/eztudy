@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ezstudy-api-production
+  group: ezstudy-api-deploy
   cancel-in-progress: false
 
 jobs:
