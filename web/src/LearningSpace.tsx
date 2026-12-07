@@ -8,28 +8,28 @@ import './learning.css'
 
 /** Presentation built from the project-owned TimelineScreen and shared element shell.
  * No learner store, entity hierarchy or native execution behavior is imported. */
-export function LearningSpace({ content, coach, identity, onSignOut, onSelectProgram, onSetCompletion, onDeleteItem, onExportEpub, notice, preview = false }: {
+export function LearningSpace({ content, coach, identity, onSignOut, onSelectProgram, onSetCompletion, onSetHold, onDeleteItem, onExportEpub, notice, preview = false }: {
   content: ContentView
   coach: ReactNode | ((itemId: string | null) => ReactNode)
   identity: { name?: string; email?: string }
   onSignOut?: () => void
   onSelectProgram?: (id: string) => void
-  onSetCompletion?: (programId: string, itemId: string, completed: boolean) => Promise<void>
-  onDeleteItem?: (programId: string, itemId: string) => Promise<void>
+  onSetCompletion?: (programId: string, itemId: string, completed: boolean) => void
+  onSetHold?: (programId: string, itemId: string, held: boolean) => void
+  onDeleteItem?: (programId: string, itemId: string) => void
   onExportEpub?: (input: EpubInput) => Promise<Blob>
   preview?: boolean
   notice?: string
 }) {
   const [tab, setTab] = useState<'timeline' | 'coach'>('timeline')
   const [itemId, setItemId] = useState<string | null>(null)
-  const [completionBusy, setCompletionBusy] = useState(false)
-  const [completionError, setCompletionError] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const profile = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const program = content.programs.find(value => value.id === content.selected_program_id)
   const item = program?.items.find(value => value.id === itemId)
   const isCompleted = !!item && content.completed_item_ids.includes(item.id)
+  const isHeld = !!item && content.held_item_ids.includes(item.id)
   const currentIndex = program?.items.findIndex(value => !content.completed_item_ids.includes(value.id)) ?? -1
   const initialStart = currentIndex < 0 ? (program?.items.length ?? 0) : currentIndex
   const [windowStart, setWindowStart] = useState(initialStart)
@@ -77,24 +77,15 @@ export function LearningSpace({ content, coach, identity, onSignOut, onSelectPro
       if (panel.current) panel.current.scrollTop = oldTop + panel.current.scrollHeight - oldHeight
     })
   }
-  const deleteItem = async () => {
-    if (!item || !program || !onDeleteItem || completionBusy) return
+  const deleteItem = () => {
+    if (!item || !program || !onDeleteItem) return
     if (!window.confirm(`Delete “${item.title}”? This can’t be undone.`)) return
-    setCompletionBusy(true)
-    setCompletionError('')
-    try { await onDeleteItem(program.id, item.id); closeReader() }
-    catch { setCompletionError('Item could not be deleted. Please try again.') }
-    finally { setCompletionBusy(false) }
+    closeReader()
+    onDeleteItem(program.id, item.id)
   }
   const choose = (id: string) => { onSelectProgram?.(id); profile.current?.close(); setTab('timeline'); setItemId(null) }
-  const toggleCompletion = async () => {
-    if (!item || !program || !onSetCompletion || completionBusy) return
-    setCompletionBusy(true)
-    setCompletionError('')
-    try { await onSetCompletion(program.id, item.id, !isCompleted) }
-    catch { setCompletionError('Completion could not be saved. Please try again.') }
-    finally { setCompletionBusy(false) }
-  }
+  const toggleCompletion = () => { if (item && program) onSetCompletion?.(program.id, item.id, !isCompleted) }
+  const toggleHold = () => { if (item && program) onSetHold?.(program.id, item.id, !isHeld) }
   return <div className="learning-root">
     {notice && <aside className="content-notice" role="alert">{notice}</aside>}
     {preview && <aside className="preview-banner">Layout preview · original sample text · not published account content</aside>}
@@ -117,13 +108,13 @@ export function LearningSpace({ content, coach, identity, onSignOut, onSelectPro
           {item && program ? <article className="element-screen">
             <div className="reader-toolbar"><button className="focus-back" onClick={closeReader}><Icon name="left" size={14} />Timeline</button>
               <div className="reader-actions">
-                {onSetCompletion && <button onClick={() => void toggleCompletion()} disabled={completionBusy} aria-label={isCompleted ? 'Mark as incomplete' : 'Mark as complete'} title={isCompleted ? 'Mark as incomplete' : 'Mark as complete'} aria-pressed={isCompleted}><Icon name="check" size={18} /></button>}
-                {onDeleteItem && <button className="reader-delete-button" onClick={() => void deleteItem()} disabled={completionBusy} aria-label="Delete item" title="Delete item"><Icon name="trash" size={18} /></button>}
+                {onSetCompletion && <button onClick={toggleCompletion} aria-label={isCompleted ? 'Mark as incomplete' : 'Mark as complete'} title={isCompleted ? 'Mark as incomplete' : 'Mark as complete'} aria-pressed={isCompleted}><Icon name="check" size={18} /></button>}
+                {onSetHold && <button className="reader-hold-button" onClick={toggleHold} aria-label={isHeld ? 'Remove hold' : 'Mark as on hold'} title={isHeld ? 'On hold: waiting on this one' : 'Mark as on hold (waiting on it)'} aria-pressed={isHeld}><Icon name="hold" size={18} /></button>}
+                {onDeleteItem && <button className="reader-delete-button" onClick={deleteItem} aria-label="Delete item" title="Delete item"><Icon name="trash" size={18} /></button>}
                 <button onClick={() => setTab('coach')} aria-label="Ask Coach about Item" title="Ask Coach about Item"><Icon name="ask" size={18} /></button>
                 <button className="reader-format-action reader-epub-button" onClick={() => setExportOpen(true)} aria-label="Export item as EPUB" title="Export for Kindle">EPUB</button>
               </div>
             </div>
-            {completionError && <p className="reader-error" role="alert">{completionError}</p>}
             <header className="element-header"><p className="eyebrow">{contentLabels[item.content.type].label}</p>
               <h1 tabIndex={-1}>{item.title}</h1><p className="element-purpose">{item.purpose}</p>
               {item.tags.length > 0 && <ul className="item-tags" aria-label="Tags">{item.tags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
@@ -145,8 +136,8 @@ export function LearningSpace({ content, coach, identity, onSignOut, onSelectPro
               {group.tag && <h2 className="timeline-section-label" id={`timeline-section-${group.start}`}>{sectionLabel(group.tag)}</h2>}
               <ol className="timeline-list" start={windowStart + group.start + 1}>{group.items.map((value, index) => <li key={value.id} className="timeline-row">
               <button className="timeline-card" data-item-id={value.id} aria-current={program.items[currentIndex]?.id === value.id ? 'step' : undefined} onClick={() => openItem(value.id)} aria-label={`${contentLabels[value.content.type].action}: ${value.title}`}>
-                <span className="timeline-node" data-completed={content.completed_item_ids.includes(value.id)} aria-hidden="true">{content.completed_item_ids.includes(value.id) ? <Icon name="check" size={16} /> : String(windowStart + group.start + index + 1).padStart(2, '0')}</span>
-                <span className="timeline-card-copy"><span className="timeline-meta">{program.items[currentIndex]?.id === value.id ? 'Continue · ' : ''}{contentLabels[value.content.type].label}</span><strong>{value.title}</strong></span>
+                <span className="timeline-node" data-completed={content.completed_item_ids.includes(value.id)} data-held={!content.completed_item_ids.includes(value.id) && content.held_item_ids.includes(value.id)} aria-hidden="true">{content.completed_item_ids.includes(value.id) ? <Icon name="check" size={16} /> : content.held_item_ids.includes(value.id) ? <Icon name="hold" size={16} /> : String(windowStart + group.start + index + 1).padStart(2, '0')}</span>
+                <span className="timeline-card-copy"><span className="timeline-meta">{program.items[currentIndex]?.id === value.id ? 'Continue · ' : ''}{!content.completed_item_ids.includes(value.id) && content.held_item_ids.includes(value.id) ? 'On hold · ' : ''}{contentLabels[value.content.type].label}</span><strong>{value.title}</strong></span>
                 <span className="timeline-state">{contentLabels[value.content.type].action} <Icon name="right" size={12} /></span>
               </button>
               </li>)}</ol>

@@ -19,6 +19,7 @@ from eztudy_publishing.schema import validate, revision
 router = APIRouter(prefix='/api/content')
 programs = database.programs
 item_progress = database.item_progress
+item_holds = database.item_holds
 credentials = database.publication_credentials
 epub_assets = database.epub_assets
 MAX_EPUB_BYTES = 10 * 1024 * 1024
@@ -40,6 +41,11 @@ class Selection(BaseModel):
 class Completion(BaseModel):
     model_config = ConfigDict(extra='forbid')
     completed: bool
+
+
+class Hold(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    held: bool
 
 
 def publisher(authorization: str = Header(default='')):
@@ -236,11 +242,12 @@ async def publish_route(request: Request, grant=Depends(publisher)):
 def view(account):
     records = list(programs.find({'tenant_id': account['tenant_id']}, {'program': 1, 'receipt': 1}).sort('program_id', 1))
     selected = account.get('selected_program_id')
-    completed = item_progress.find({'tenant_id': account['tenant_id'], 'account_id': account['id'],
-                                    'program_id': selected}, {'_id': 0, 'item_id': 1}) if selected else []
+    scope = {'tenant_id': account['tenant_id'], 'account_id': account['id'], 'program_id': selected}
+    flagged = lambda store: [record['item_id'] for record in store.find(scope, {'_id': 0, 'item_id': 1})] if selected else []
     return {'programs': [record['program'] for record in records],
             'selected_program_id': account.get('selected_program_id'),
-            'completed_item_ids': [record['item_id'] for record in completed],
+            'completed_item_ids': flagged(item_progress),
+            'held_item_ids': flagged(item_holds),
             'receipts': [record['receipt'] for record in records]}
 
 
@@ -264,23 +271,37 @@ async def select_route(request: Request, subject: str = Depends(authenticated_us
     return await run_in_threadpool(select, selection, subject)
 
 
-@router.post('/programs/{program_id}/items/{item_id}/completion')
-def set_completion(program_id: str, item_id: str, completion: Completion, response: Response,
-                   subject: str = Depends(authenticated_user)):
-    response.headers['Cache-Control'] = 'no-store'
+def set_item_flag(store, program_id: str, item_id: str, on: bool, subject: str):
+    """One learner's per-Item mark (completed, on hold) in the selected Program; presence means set."""
     account = account_for(subject)
     if account.get('selected_program_id') != program_id:
-        raise HTTPException(409, 'Select this Program before changing completion.')
+        raise HTTPException(409, 'Select this Program before changing this Item.')
     record = programs.find_one({'_id': account['tenant_id'] + ':' + program_id})
     if not record or not any(item['id'] == item_id for item in record['program']['items']):
         raise HTTPException(404, 'Item not found in the selected Program.')
     key = ':'.join((account['tenant_id'], account['id'], program_id, item_id))
-    if completion.completed:
-        item_progress.update_one({'_id': key}, {'$set': {'tenant_id': account['tenant_id'],
+    if on:
+        store.update_one({'_id': key}, {'$set': {'tenant_id': account['tenant_id'],
             'account_id': account['id'], 'program_id': program_id, 'item_id': item_id}}, upsert=True)
     else:
-        item_progress.delete_one({'_id': key})
+        store.delete_one({'_id': key})
+
+
+@router.post('/programs/{program_id}/items/{item_id}/completion')
+def set_completion(program_id: str, item_id: str, completion: Completion, response: Response,
+                   subject: str = Depends(authenticated_user)):
+    response.headers['Cache-Control'] = 'no-store'
+    set_item_flag(item_progress, program_id, item_id, completion.completed, subject)
     return {'item_id': item_id, 'completed': completion.completed}
+
+
+@router.post('/programs/{program_id}/items/{item_id}/hold')
+def set_hold(program_id: str, item_id: str, hold: Hold, response: Response,
+             subject: str = Depends(authenticated_user)):
+    """Mark an Item the learner is waiting on (a library hold, a pending order) or clear it."""
+    response.headers['Cache-Control'] = 'no-store'
+    set_item_flag(item_holds, program_id, item_id, hold.held, subject)
+    return {'item_id': item_id, 'held': hold.held}
 
 
 @router.delete('/programs/{program_id}/items/{item_id}')
@@ -302,7 +323,8 @@ def delete_item(program_id: str, item_id: str, response: Response, subject: str 
          '$inc': {'generation': 1}, '$push': {'versions': {'program': program, 'receipt': receipt}}})
     if result.modified_count != 1:
         raise HTTPException(409, 'Program changed concurrently; nothing was deleted.')
-    item_progress.delete_many({'tenant_id': account['tenant_id'], 'program_id': program_id, 'item_id': item_id})
+    for store in (item_progress, item_holds):
+        store.delete_many({'tenant_id': account['tenant_id'], 'program_id': program_id, 'item_id': item_id})
     return view(account_for(subject))
 
 

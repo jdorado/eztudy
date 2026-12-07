@@ -68,6 +68,7 @@ if (longTimeline) programs[0].items = Array.from({length: 36}, (_, index) => ({
 }))
 function Preview() {
   const [selected, setSelected] = useState(programs[0].id)
+  const [held, setHeld] = useState<string[]>([])
   const [completed, setCompleted] = useState<string[]>(longTimeline ? programs[0].items.slice(0, new URLSearchParams(window.location.search).has('all-done') ? 36 : 24).map(item => item.id) : [])
   const coach = (
     <section className="chat-window" aria-label="Coach preview">
@@ -93,8 +94,9 @@ function Preview() {
       </div>
     </section>
   )
-  return <LearningSpace preview content={{programs, selected_program_id:selected, completed_item_ids:completed}} onSelectProgram={id => {setSelected(id); setCompleted([])}}
-    onSetCompletion={async (_programId, itemId, value) => setCompleted(current => value ? [...current, itemId] : current.filter(id => id !== itemId))}
+  return <LearningSpace preview content={{programs, selected_program_id:selected, completed_item_ids:completed, held_item_ids:held}} onSelectProgram={id => {setSelected(id); setCompleted([]); setHeld([])}}
+    onSetCompletion={(_programId, itemId, value) => setCompleted(current => value ? [...current, itemId] : current.filter(id => id !== itemId))}
+    onSetHold={(_programId, itemId, value) => setHeld(current => value ? [...current, itemId] : current.filter(id => id !== itemId))}
     identity={{name:'Layout preview'}} coach={coach} />
 }
 createRoot(document.getElementById('app')!).render(<Preview />)

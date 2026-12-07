@@ -25,6 +25,7 @@ export interface ContentView {
   programs: Program[]
   selected_program_id: string | null
   completed_item_ids: string[]
+  held_item_ids: string[]
 }
 
 /** A shared first tag labels consecutive Items without changing published order. */

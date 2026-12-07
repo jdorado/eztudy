@@ -120,19 +120,36 @@ class PublicationTests(unittest.TestCase):
         self.store.find_one.return_value = {'program':self.program, 'revision':'old', 'generation':1}
         self.store.update_one.return_value.modified_count = 1
         self.store.find.return_value.sort.return_value = []
-        with patch.object(content, 'account_for', return_value=account), patch.object(content, 'item_progress', progress):
+        holds = MagicMock()
+        with patch.object(content, 'account_for', return_value=account), patch.object(content, 'item_progress', progress), patch.object(content, 'item_holds', holds):
             content.delete_item(self.program['id'], item_id, Response(), 'subject')
             update = self.store.update_one.call_args.args[1]
             self.assertNotIn(item_id, [item['id'] for item in update['$set']['program']['items']])
             progress.delete_many.assert_called_once()
+            holds.delete_many.assert_called_once()
             with self.assertRaises(HTTPException) as raised:
                 content.delete_item(self.program['id'], 'missing', Response(), 'subject')
             self.assertEqual(raised.exception.status_code, 404)
 
+    def test_hold_marks_and_clears_selected_item(self):
+        account = {'id':'account', 'tenant_id':'tenant', 'selected_program_id':self.program['id']}
+        holds, progress = MagicMock(), MagicMock()
+        item_id = self.program['items'][0]['id']
+        self.store.find_one.return_value = {'program':self.program}
+        with patch.object(content, 'account_for', return_value=account), patch.object(content, 'item_holds', holds), patch.object(content, 'item_progress', progress):
+            content.set_hold(self.program['id'], item_id, content.Hold(held=True), Response(), 'subject')
+            self.assertEqual(holds.update_one.call_args.args[0]['_id'], f'tenant:account:{self.program["id"]}:{item_id}')
+            content.set_hold(self.program['id'], item_id, content.Hold(held=False), Response(), 'subject')
+            holds.delete_one.assert_called_once()
+            progress.update_one.assert_not_called()
+            self.store.find.return_value.sort.return_value = [{'program':self.program, 'receipt':{}}]
+            holds.find.return_value, progress.find.return_value = [{'item_id':item_id}], []
+            self.assertEqual(content.view(account)['held_item_ids'], [item_id])
+
     def test_completion_is_scoped_to_selected_published_item(self):
         account = {'id':'account', 'tenant_id':'tenant', 'selected_program_id':self.program['id']}
         progress = MagicMock()
-        with patch.object(content, 'account_for', return_value=account), patch.object(content, 'item_progress', progress):
+        with patch.object(content, 'account_for', return_value=account), patch.object(content, 'item_progress', progress), patch.object(content, 'item_holds', MagicMock()):
             self.store.find_one.return_value = {'program':self.program}
             item_id = self.program['items'][0]['id']
             content.set_completion(self.program['id'], item_id, content.Completion(completed=True), Response(), 'subject')

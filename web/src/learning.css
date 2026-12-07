@@ -29,6 +29,7 @@
 .timeline-card:hover .timeline-card-copy strong { color:#1d4ed8; }
 .timeline-node { position:relative; z-index:1; display:grid; place-items:center; width:42px; height:42px; border:1px solid #cbd5e1; border-radius:50%; color:#64748b; background:#fff; font-size:10px; font-weight:750; letter-spacing:.04em; }
 .timeline-node[data-completed='true'] { border-color:#1d4ed8; color:#1d4ed8; background:#e7edff; }
+.timeline-node[data-held='true'], .timeline-card[aria-current='step'] .timeline-node[data-held='true'] { border-color:#d97706; color:#b45309; background:#fff7e6; }
 .timeline-card-copy { display:grid; gap:5px; min-width:0; }
 .timeline-meta { min-height:14px; padding-right:76px; color:#60708a; font-size:10px; font-weight:750; letter-spacing:.07em; text-transform:uppercase; }
 .timeline-card-copy strong { color:#071a35; font-size:17px; font-weight:700; letter-spacing:-.025em; line-height:1.28; overflow-wrap:anywhere; }
@@ -63,6 +64,7 @@
 .reader-actions button.reader-format-action { font-size:10px; font-weight:800; letter-spacing:-.02em; }
 .reader-actions button.reader-epub-button { color:#1d4ed8; background:#e7edff; }
 .reader-actions button[aria-pressed='true'] { color:#fff; background:#1d4ed8; }
+.reader-actions button.reader-hold-button[aria-pressed='true'] { color:#fff; background:#d97706; }
 .reader-actions button.reader-delete-button { color:#aa2838; background:#fdecee; }
 .reader-actions button:disabled { opacity:.5; }
 .reader-error { margin:4px 0 0; color:#aa2838; font-size:12px; }
